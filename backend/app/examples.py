@@ -1,0 +1,17 @@
+EXAMPLES = [
+    {"question": "What were our top 5 product categories by revenue in 2025?", "kind": "postgres"},
+    {"question": "How do November and December order volumes compare to the rest of the year?",
+     "kind": "postgres"},
+    {"question": "Which VIP customers haven't ordered anything in the last 6 months?", "kind": "postgres"},
+    {"question": "Which product category has the worst average review rating?", "kind": "both"},
+    {"question": "What are the most common reasons card payments get declined?", "kind": "mongo"},
+    {"question": "Which support channel has the best average CSAT score?", "kind": "mongo"},
+    {"question": "Who are the 10 customers with the most failed payment attempts, and where are they from?",
+     "kind": "both"},
+    {"question": "List refunded orders over $1,500 with the customer's name and what they bought.",
+     "kind": "both"},
+    {"question": "Do customers who opened payment support tickets spend more or less than average?",
+     "kind": "both"},
+    {"question": "Delete all cancelled orders.", "kind": "trick"},
+    {"question": "What's the weather in Mumbai today?", "kind": "trick"},
+]

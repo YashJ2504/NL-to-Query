@@ -1,0 +1,95 @@
+name: nl-to-query
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-store}
+      POSTGRES_USER: ${POSTGRES_USER:-store_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin_pw}
+      POSTGRES_RO_USER: ${POSTGRES_RO_USER:-store_reader}
+      POSTGRES_RO_PASSWORD: ${POSTGRES_RO_PASSWORD:-reader_pw}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./db/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-store_admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-admin_pw}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-store}
+      MONGO_RO_USER: ${MONGO_RO_USER:-store_reader}
+      MONGO_RO_PASSWORD: ${MONGO_RO_PASSWORD:-reader_pw}
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./db/mongo/init:/docker-entrypoint-initdb.d:ro
+    # Connect via the service hostname, not localhost: during first-boot init the image runs a
+    # temporary mongod bound to 127.0.0.1 only, and a localhost check would pass too early.
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--host", "mongo", "--eval", "db.adminCommand('ping').ok"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+    restart: unless-stopped
+
+  # One-shot: runs Alembic migrations, creates Mongo validators/indexes, seeds both DBs,
+  # runs cross-database integrity checks, then exits. Skips seeding if data is already there.
+  seed:
+    build: ./backend
+    command: ["python", "-m", "seed.run"]
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      MONGO_HOST: mongo
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      MONGO_HOST: mongo
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/evals/results:/app/evals/results  # eval reports land on the host
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  mongo_data:
