@@ -82,10 +82,17 @@ export function AskBar({
             </>
           )}
         </p>
+        {/* Distinct keys matter: without them React reuses the same <button> node, so the click
+            on Stop finishes on what has just become the submit button and re-asks the question
+            (found while recording the demo: Stop fired a new /api/query 95 ms later). */}
         {streaming ? (
           <button
+            key="stop"
             type="button"
-            onClick={onStop}
+            onClick={(e) => {
+              e.preventDefault();
+              onStop();
+            }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             <SquareStop aria-hidden className="size-4" />
@@ -93,6 +100,7 @@ export function AskBar({
           </button>
         ) : (
           <button
+            key="ask"
             type="submit"
             disabled={!canSubmit}
             className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500 dark:disabled:bg-zinc-700 dark:disabled:text-zinc-400"

@@ -20,6 +20,9 @@ Return a JSON plan. Decide which database(s) the question needs:
 - "both" if it needs data from each side. Then use several steps and pass values between them.
 - "none" if the question is unrelated to this data, asks to change/delete data, or can't be
   answered. Put a short, friendly explanation in "refusal" and no steps.
+  The refusal is at most 2 sentences: say what you can't do and, if useful, offer a related
+  read-only question you CAN answer (e.g. "I can list the cancelled orders instead.").
+  Never include SQL, Mongo commands, code, or instructions for changing or deleting data.
 
 ## Plan format (JSON only, no prose outside it)
 {{
