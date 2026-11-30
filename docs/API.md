@@ -35,6 +35,12 @@ Base URL: `http://localhost:8000` (browser calls it directly; CORS allows `http:
 ## `POST /api/query`
 Request: `{"question": "string (3-500 chars)"}`
 
+Errors before streaming starts (JSON `{"detail": str}`):
+- `422`: invalid body (question too short or long). Does not use rate-limit quota.
+- `429`: rate limited (per client IP per minute, or the global daily cap). Includes a `Retry-After`
+  header in seconds, and `detail` says which limit was hit.
+- `503`: the backend has no OpenAI key.
+
 Response: `text/event-stream`. Each event is
 ```
 event: <name>

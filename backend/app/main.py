@@ -5,7 +5,7 @@ import logging
 from contextlib import asynccontextmanager
 
 import asyncpg
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.examples import EXAMPLES
 from app.llm import LLM
 from app.pipeline import Context, run_question
+from app.ratelimit import RateLimiter
 from app.schema_context import build_schema, render_for_prompt
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -31,8 +32,10 @@ async def lifespan(app: FastAPI):
     app.state.schema = schema
     app.state.ctx = Context(settings=s, llm=LLM(s), pg_pool=pg_pool, mongo_db=mongo_db,
                             schema_text=render_for_prompt(schema))
-    log.info("ready: model=%s, %d tables, %d collections", s.openai_model,
-             len(schema["postgres"]["tables"]), len(schema["mongo"]["collections"]))
+    app.state.limiter = RateLimiter(per_minute=s.rate_limit_per_minute, per_day=s.daily_question_limit)
+    log.info("ready: model=%s, %d tables, %d collections, limits %s/min per IP, %s/day", s.openai_model,
+             len(schema["postgres"]["tables"]), len(schema["mongo"]["collections"]),
+             s.rate_limit_per_minute or "off", s.daily_question_limit or "off")
     yield
     await pg_pool.close()
     await mongo.close()
@@ -82,11 +85,25 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
 
+def client_ip(request: Request, trust_forwarded_for: bool) -> str:
+    if trust_forwarded_for:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
 @app.post("/api/query")
-async def query(req: QueryRequest) -> StreamingResponse:
+async def query(req: QueryRequest, request: Request) -> StreamingResponse:
     ctx: Context = app.state.ctx
     if not ctx.settings.openai_api_key or ctx.settings.openai_api_key.startswith("sk-..."):
         raise HTTPException(503, "OPENAI_API_KEY is not set on the backend")
+
+    ip = client_ip(request, ctx.settings.trust_forwarded_for)
+    decision = app.state.limiter.check(ip)
+    if not decision.allowed:
+        log.warning(json.dumps({"rate_limited": ip, "retry_after": decision.retry_after}))
+        raise HTTPException(429, decision.reason, headers={"Retry-After": str(decision.retry_after)})
 
     async def stream():
         try:

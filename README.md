@@ -123,6 +123,9 @@ Latest results with `gpt-5-mini` (effort `low`): **17/17 routes, 17/17 answers**
 | `OPENAI_MODEL` | `gpt-5-mini` | any Chat Completions model with JSON mode and streaming |
 | `OPENAI_REASONING_EFFORT` | `low` | for reasoning models; leave empty for e.g. `gpt-4.1` |
 | `SEED_FORCE` | `0` | `1` wipes and reseeds |
+| `RATE_LIMIT_PER_MINUTE` | `10` | questions per client IP per rolling minute (`0` = off) |
+| `DAILY_QUESTION_LIMIT` | `500` | questions per UTC day across all clients: a hard ceiling on OpenAI spend (`0` = off) |
+| `TRUST_FORWARDED_FOR` | `false` | read the client IP from `X-Forwarded-For`; only behind your own reverse proxy |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | baked into the frontend build |
 
 ## Project layout
@@ -145,4 +148,6 @@ frontend/                 Next.js App Router UI
   real system would need a warehouse or federated query engine.
 - The LLM sees the schema and sample enum values, but never real rows until the answer step (≤60 rows).
   Questions about free text, such as review bodies, are answered with regex/keyword matching at best.
-- No auth or rate limiting. This is a local demo.
+- No authentication. `POST /api/query` is rate-limited instead (per IP per minute, plus a global daily
+  cap) and returns `429` with `Retry-After` when a limit is hit. Limits are kept in memory, which is right
+  for the single backend process; several workers or servers would need a shared store such as Redis.

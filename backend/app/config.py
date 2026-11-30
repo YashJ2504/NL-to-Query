@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     seed_force: bool = False
     cors_origins: str = "http://localhost:3000"
 
+    # Rate limits on POST /api/query (the endpoint that spends OpenAI tokens). 0 disables.
+    rate_limit_per_minute: int = 10   # per client IP, rolling 60s
+    daily_question_limit: int = 500   # all clients together, per UTC day
+    # Only set true behind a reverse proxy you control; otherwise clients can spoof their IP.
+    trust_forwarded_for: bool = False
+
     # Query-path guard rails
     row_limit: int = 500
     statement_timeout_ms: int = 5000
